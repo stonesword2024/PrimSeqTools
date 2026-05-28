@@ -1,2 +1,1 @@
-scipy
-pandas
+# PrimSeqTools V2 uses only the Python standard library at runtime.

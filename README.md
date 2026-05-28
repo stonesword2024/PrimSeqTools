@@ -1,113 +1,111 @@
-README.md
-
 # PrimSeqTools
 
-🧬 **PrimSeqTools** is a lightweight toolkit for genome data processing, designed for researchers who need to split large genome FASTA files, check primer specificity, and search for large DNA fragments efficiently.
+PrimSeqTools is a lightweight Python toolkit for genome FASTA splitting, primer
+specificity checks, and exact DNA fragment search.
 
-This toolkit is particularly suitable for small-scale manual operations and can be used alongside genome browsers such as [IGV](https://software.broadinstitute.org/software/igv/) and [JBrowse](https://jbrowse.org/).
+## Recently Updated: V2
 
----
+Version 2 modernizes the first release while keeping the original project
+history intact.
 
-## 📦 Features
+- Uses standard FASTA files instead of MATLAB `.mat` files.
+- Removes SciPy and pandas from runtime requirements.
+- Adds a command-line interface for reproducible workflows.
+- Keeps the legacy GUI menu available through `python main_controller.py`.
+- Preserves V1 as the project's first GitHub release and historical milestone.
 
-- **FASTA Splitting**
-  - Split a large genome FASTA file by chromosomes or scaffolds.
-  - Save each sequence individually as a `.mat` file.
+The original V1 README is preserved in `docs/legacy/README_v1_original.md`, and
+the `v1.0.0` tag remains available for the first release.
 
-- **Primer Specificity Check**
-  - Search for both forward primers and their reverse complements across the genome.
-  - Detect multiple matching primers and generate detailed reports.
+## Installation
 
-- **Large Fragment Search**
-  - Search for large DNA sequences (recommended between 50–5000 bp).
-  - Output matched regions across all chromosomes.
-
----
-
-## 🛠️ Installation
-
-PrimSeqTools is developed in Python.  
-Python 3.8 or later is recommended.
-
-### 1. Clone the repository
+Python 3.9 or later is recommended.
 
 ```bash
 git clone https://github.com/stonesword2024/PrimSeqTools.git
 cd PrimSeqTools
+python3 -m pip install -e .
+```
 
-2. Install dependencies
+PrimSeqTools V2 has no required third-party runtime dependencies.
 
-Install required packages using:
+## Command-Line Usage
 
-pip install -r requirements.txt
+Show all commands:
 
-    Tip: It is recommended to set up a virtual environment before installing dependencies.
+```bash
+primseq --help
+```
 
-🚀 Usage
-Run the Main Controller Script
+Split a multi-record FASTA file:
 
-After entering the project directory, simply run:
+```bash
+primseq split genome.fa -o split_genome
+```
 
-python main_controller.py
+Check primer specificity:
 
-You will see a menu:
+```bash
+primseq primer-check genome.fa -p primers.csv -o primer_results
+```
 
-    1 ➔ Split large FASTA file
+Search for an exact DNA fragment:
 
-    2 ➔ Primer specificity check
+```bash
+primseq search genome.fa -q ATGCGTACGTAG -o search_results
+```
 
-    3 ➔ Search large DNA fragment
+For `primer-check` and `search`, `genome.fa` can also be a directory containing
+FASTA files with extensions such as `.fa`, `.fasta`, or `.fna`.
 
-    0 ➔ Exit program
+## Primer Input
 
-All operations are GUI-assisted. You will be guided through simple dialogs to select files, input sequences, and specify output locations.
-📜 Quick Start for Windows Users
+Plain TXT:
 
-If you are using Windows, you can also run the toolkit by simply double-clicking the batch file:
+```text
+ATGCGTACGTAG
+GCTAGCTAACGT
+```
 
-scripts/run_primseqtools.bat
+CSV:
 
-Make sure Python is installed and correctly added to your system PATH.
-📂 Input File Requirements
+```csv
+Direction,Sequence
+forward,ATGCGTACGTAG
+reverse,GCTAGCTAACGT
+unknown,TTGACCGTAACC
+```
 
-    FASTA Splitting
+Valid directions are `forward`, `reverse`, and `unknown`. Unknown primers are
+searched in both the input orientation and reverse-complement orientation.
 
-        Input: Standard FASTA format file.
+## Outputs
 
-        Output: One .mat file per chromosome or scaffold.
+- `split`: one `.fa` file per FASTA record.
+- `primer-check`: `primer_matches.csv`.
+- `search`: `matched_results.csv`.
 
-    Primer Specificity Check
+Coordinates are 1-based and inclusive.
 
-        Supported primer input:
+## Legacy GUI
 
-            Plain TXT file: one sequence per line (direction unknown).
+The old menu-style workflow is still available:
 
-            CSV file: must contain Direction (forward/reverse) and Sequence columns.
+```bash
+python3 main_controller.py
+```
 
-    Large Fragment Search
+For new analysis workflows, the `primseq` CLI is preferred because it is easier
+to document, rerun, and share.
 
-        Recommended query sequence length: 50–5000 bp.
+## Development
 
-        Only exact matches are reported (no mismatch allowed).
+Run the test suite:
 
-🧭 Recommended Genome Browsers
+```bash
+python3 -m unittest discover -s tests
+```
 
-To visualize search results or nearby genes, we recommend:
+## License
 
-    IGV - Integrative Genomics Viewer
-
-    JBrowse
-
-    Note: PrimSeqTools does not include built-in GFF3 annotation parsing. External genome browsers are suggested for advanced exploration.
-
-📬 Contact
-
-If you have any questions, suggestions, or encounter issues, feel free to contact:
-
-    📧 stonesword2018@gmail.com
-
-📄 License
-
-This project is licensed under the MIT License.
-
-See the LICENSE file for details.
+This project is licensed under the MIT License. See `LICENSE` for details.

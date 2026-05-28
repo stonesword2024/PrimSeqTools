@@ -1,7 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Mon Apr 28 17:23:58 2025
+"""PrimSeqTools public package."""
 
-@author: 93901
-"""
-
+__version__ = "2.0.0"

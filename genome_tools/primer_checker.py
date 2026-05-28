@@ -1,102 +1,101 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Mon Apr 28 16:47:43 2025
+"""Primer specificity checks against FASTA genomes."""
 
-@author: Shijian
-"""
+from __future__ import annotations
 
-# === Script: primer_checker.py ===
-# Purpose: Search primers and their reverse complements in genome chromosome files,
-#          locate matched positions, and monitor multiple matching risks
-# Date: April 28, 2025 (JST)
-# Author: Shijian
+from collections import Counter
+from pathlib import Path
 
-import os
-import pandas as pd
-from scipy.io import loadmat
+from genome_tools.utils import (
+    clean_sequence,
+    find_all,
+    iter_genome_records,
+    mkdir_if_not_exists,
+    reverse_complement,
+    validate_sequence,
+    write_csv,
+)
 
-# Assume the utils module is properly prepared
-from genome_tools.utils import reverse_complement, load_primers_from_file
 
-def check_primers(indir, outdir, primers):
-    """
-    Parameters:
-        indir: str, directory containing the split .mat chromosome files
-        outdir: str, directory to save match results
-        primers: list of (sequence, direction) tuples
-                 direction can be "forward", "reverse", or "unknown"
-    Function:
-        Searches for each primer and its necessary reverse complement,
-        records match positions, outputs results to CSV files,
-        and prints multiple match warnings to the terminal.
-    """
-    
-    if not os.path.exists(outdir):
-        os.makedirs(outdir)
+PRIMER_FIELDS = [
+    "Primer",
+    "InputDirection",
+    "SearchedSequence",
+    "SearchOrientation",
+    "Chromosome",
+    "Start",
+    "End",
+    "SourceFile",
+]
 
-    # Initialize hit counter for each primer-direction combination
-    hit_counter = {}
 
-    # Standardize primer list (assuming load_primers_from_file ensures standard structure)
-    search_primers = []
-    for seq, direction in primers:
-        seq = seq.strip().upper()
-        if direction.lower() == 'forward':
-            search_primers.append((seq, 'forward'))
-            hit_counter[(seq, 'forward')] = 0
-        elif direction.lower() == 'reverse':
-            rc_seq = reverse_complement(seq)
-            search_primers.append((rc_seq, 'reverse_complement'))
-            hit_counter[(rc_seq, 'reverse_complement')] = 0
-        elif direction.lower() == 'unknown':
-            # If direction is unknown, search both orientations
-            search_primers.append((seq, 'forward'))
-            search_primers.append((reverse_complement(seq), 'reverse_complement'))
-            hit_counter[(seq, 'forward')] = 0
-            hit_counter[(reverse_complement(seq), 'reverse_complement')] = 0
+def _normalize_primers(primers: list[tuple[str, str]] | list[str]) -> list[tuple[str, str]]:
+    normalized: list[tuple[str, str]] = []
+    for primer in primers:
+        if isinstance(primer, str):
+            seq, direction = primer, "unknown"
         else:
+            seq, direction = primer
+        seq = clean_sequence(seq)
+        if not seq:
+            raise ValueError("Primer sequence is empty.")
+        validate_sequence(seq)
+        direction = direction.strip().lower()
+        if direction not in {"forward", "reverse", "unknown"}:
             raise ValueError(f"Unknown primer direction: {direction}")
+        normalized.append((seq, direction))
+    return normalized
 
-    files = [f for f in os.listdir(indir) if f.endswith('.mat')]
-    print(f"🧬 Starting search across {len(files)} chromosomes...")
 
-    for file in files:
-        data = loadmat(os.path.join(indir, file))
-        chrname = str(data['chrname'][0])
-        chrseq = str(data['sequence'][0])
+def _search_queries(seq: str, direction: str) -> list[tuple[str, str]]:
+    if direction == "forward":
+        return [(seq, "forward")]
+    if direction == "reverse":
+        return [(reverse_complement(seq), "reverse_complement")]
+    return [(seq, "forward"), (reverse_complement(seq), "reverse_complement")]
 
-        results = []
-        for primer_seq, direction in search_primers:
-            idx = chrseq.find(primer_seq)
-            while idx != -1:
-                results.append({
-                    'Chromosome': chrname,
-                    'Position': idx + 1,
-                    'Primer': primer_seq,
-                    'Direction': direction
-                })
-                hit_counter[(primer_seq, direction)] += 1
-                idx = chrseq.find(primer_seq, idx + 1)
 
-        if results:
-            out_file = os.path.join(outdir, f"{chrname}_matches.csv")
-            df = pd.DataFrame(results)
-            df.to_csv(out_file, index=False)
-            print(f"✅ Completed: {chrname:<8} | Matches: {len(results)} | Saved to: {out_file}")
-        else:
-            print(f"⭕ No match found: {chrname:<8} | No output file generated")
+def check_primers(
+    genome_input: str | Path,
+    outdir: str | Path,
+    primers: list[tuple[str, str]] | list[str],
+) -> list[dict[str, object]]:
+    """Search primers in a FASTA file or FASTA directory."""
+    output_dir = mkdir_if_not_exists(outdir)
+    normalized = _normalize_primers(primers)
+    hit_counter: Counter[tuple[str, str]] = Counter()
+    results: list[dict[str, object]] = []
 
-    print(f"\n🎯 All chromosome searches completed! Results saved in: {outdir}")
+    for record in iter_genome_records(genome_input):
+        record_matches = 0
+        for primer_seq, input_direction in normalized:
+            for searched_seq, orientation in _search_queries(primer_seq, input_direction):
+                for start in find_all(record.sequence, searched_seq):
+                    results.append(
+                        {
+                            "Primer": primer_seq,
+                            "InputDirection": input_direction,
+                            "SearchedSequence": searched_seq,
+                            "SearchOrientation": orientation,
+                            "Chromosome": record.name,
+                            "Start": start + 1,
+                            "End": start + len(searched_seq),
+                            "SourceFile": record.source.name if record.source else "",
+                        }
+                    )
+                    hit_counter[(primer_seq, input_direction)] += 1
+                    record_matches += 1
+        print(f"Searched: {record.name:<20} primer matches: {record_matches}")
 
-    # Multiple match warning
-    multi_match_found = False
-    print("\n⚠️ Multiple match warning:")
-    for (primer_seq, direction), count in hit_counter.items():
-        if count > 1:
-            print(f"- Primer: {primer_seq} ({direction}) matched {count} times")
-            multi_match_found = True
+    csv_path = output_dir / "primer_matches.csv"
+    write_csv(csv_path, PRIMER_FIELDS, results)
+    print(f"Total primer matches: {len(results)}. Results saved to: {csv_path}")
 
-    if not multi_match_found:
-        print("No multiple matches detected. All primers are specific.")
-    
-    print("🎉 primer_checker completed.")
+    multi_hits = [(primer, direction, count) for (primer, direction), count in hit_counter.items() if count > 1]
+    if multi_hits:
+        print("Multiple match warning:")
+        for primer, direction, count in multi_hits:
+            print(f"- {primer} ({direction}) matched {count} times")
+    else:
+        print("No multiple matches detected.")
+
+    return results

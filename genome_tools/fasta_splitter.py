@@ -1,63 +1,32 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Mon Apr 28 16:29:33 2025
+"""Split multi-record FASTA files into one FASTA file per record."""
 
-@author: Shijian
-"""
+from __future__ import annotations
 
-# === Script: fasta_splitter.py ===
-# Purpose: Extract each chromosome or scaffold sequence from a large FASTA file
-#          and save them individually as .mat files (without skipping any)
-# Date: April 28, 2025 (JST)
-# Author: Shijian
+from pathlib import Path
 
-import os
-from scipy.io import savemat
+from genome_tools.utils import iter_fasta_records, mkdir_if_not_exists, sanitize_filename, write_fasta_record
 
-def split_fasta_to_mat(input_fasta, output_dir):
+
+def split_fasta(input_fasta: str | Path, output_dir: str | Path, *, line_width: int = 80) -> list[Path]:
+    """Split a FASTA file and return the created FASTA paths."""
+    target_dir = mkdir_if_not_exists(output_dir)
+    created: list[Path] = []
+
+    for record in iter_fasta_records(input_fasta):
+        output_path = target_dir / f"{sanitize_filename(record.name)}.fa"
+        write_fasta_record(record, output_path, line_width=line_width)
+        created.append(output_path)
+        print(f"Saved: {record.name} ({len(record.sequence):,} bp) -> {output_path}")
+
+    print(f"Processed {len(created)} FASTA record(s). Files saved in: {target_dir}")
+    return created
+
+
+def split_fasta_to_mat(input_fasta: str | Path, output_dir: str | Path) -> list[Path]:
+    """Backward-compatible wrapper.
+
+    V2 no longer writes MATLAB .mat files. This wrapper keeps old scripts from
+    failing immediately and writes standard FASTA files instead.
     """
-    Parameters:
-        input_fasta: str, path to the large FASTA file
-        output_dir: str, directory to save the output .mat files
-    Function:
-        Extracts each chromosome or scaffold from the FASTA file
-        and saves them individually as .mat files.
-    """
-
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-
-    with open(input_fasta, 'r') as f:
-        chrname = ''
-        seq_lines = []
-        line_counter = 0
-
-        for line in f:
-            line = line.strip()
-            line_counter += 1
-
-            if line.startswith('>'):
-                # Save the accumulated sequence if any
-                if seq_lines:
-                    sequence = ''.join(seq_lines).upper()
-                    savemat(os.path.join(output_dir, f"{chrname}.mat"), 
-                            {'chrname': chrname, 'sequence': sequence})
-                    print(f"✅ Saved: {chrname} (Length: {len(sequence):,})")
-
-                chrname = line[1:].strip()  # Remove ">" at the beginning
-                seq_lines = []
-            else:
-                seq_lines.append(line)
-
-            # Progress notification
-            if line_counter % 50000 == 0:
-                print(f"📄 Read {line_counter:,} lines...")
-
-        # Handle the last sequence
-        if seq_lines:
-            sequence = ''.join(seq_lines).upper()
-            savemat(os.path.join(output_dir, f"{chrname}.mat"), 
-                    {'chrname': chrname, 'sequence': sequence})
-            print(f"✅ Saved: {chrname} (Length: {len(sequence):,})")
-
-    print(f"🎉 All sequences have been processed. Files saved in: {output_dir}")
+    print("PrimSeqTools V2 writes .fa files instead of .mat files.")
+    return split_fasta(input_fasta, output_dir)
